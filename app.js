@@ -2,16 +2,28 @@
 // APEX — The Best of Today. The Power of Tomorrow.
 // npm install express sqlite3 bcrypt express-session helmet express-rate-limit connect-sqlite3
 // Env: SESSION_SECRET (required), ADMIN_EMAIL + ADMIN_PASSWORD (first admin), PORT, DB_FILE, NODE_ENV, SITE_URL, TRUST_PROXY=1
-const express = require('express'), sqlite3 = require('sqlite3'), bcrypt = require('bcrypt'),
-  session = require('express-session'), helmet = require('helmet'), rateLimit = require('express-rate-limit'),
-  SQLiteStore = require('connect-sqlite3')(session), crypto = require('crypto');
+const express = require('express'), session = require('express-session'), helmet = require('helmet'), rateLimit = require('express-rate-limit'), crypto = require('crypto');
+let bcrypt; try { bcrypt = require('bcrypt'); } catch (e) { bcrypt = require('bcryptjs'); }
+const TURSO = process.env.TURSO_DATABASE_URL, VERCEL = !!process.env.VERCEL;
 
 if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16) { console.error('Set SESSION_SECRET (16+ chars)'); process.exit(1); }
-const PORT = process.env.PORT || 3000, DBF = process.env.DB_FILE || './apex.db', SITE = process.env.SITE_URL || '';
-const db = new sqlite3.Database(DBF);
-const run = (s, p = []) => new Promise((ok, no) => db.run(s, p, function (e) { e ? no(e) : ok(this); }));
-const all = (s, p = []) => new Promise((ok, no) => db.all(s, p, (e, r) => e ? no(e) : ok(r)));
-const get = (s, p = []) => new Promise((ok, no) => db.get(s, p, (e, r) => e ? no(e) : ok(r)));
+const PORT = process.env.PORT || 3000, DBF = process.env.DB_FILE || (VERCEL ? '/tmp/apex.db' : './apex.db'), SITE = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL : '');
+let run, all, get, beginTx;
+if (TURSO) { // libSQL / Turso: persistent, works on Vercel
+  const { createClient } = require('@libsql/client');
+  const cl = createClient({ url: TURSO, authToken: process.env.TURSO_AUTH_TOKEN });
+  const rows = r => r.rows.map(row => Object.fromEntries(r.columns.map((c, i) => [c, row[i]])));
+  run = async (s, p = []) => { const r = await cl.execute({ sql: s, args: p }); return { lastID: Number(r.lastInsertRowid), changes: r.rowsAffected }; };
+  all = async (s, p = []) => rows(await cl.execute({ sql: s, args: p }));
+  get = async (s, p = []) => (await all(s, p))[0];
+  beginTx = async () => { const t = await cl.transaction('write'); return { run: async (s, p = []) => { const r = await t.execute({ sql: s, args: p }); return { lastID: Number(r.lastInsertRowid) }; }, commit: () => t.commit(), rollback: () => t.rollback() }; };
+} else {
+  const sqlite3 = require('sqlite3'), db = new sqlite3.Database(DBF);
+  run = (s, p = []) => new Promise((ok, no) => db.run(s, p, function (e) { e ? no(e) : ok(this); }));
+  all = (s, p = []) => new Promise((ok, no) => db.all(s, p, (e, r) => e ? no(e) : ok(r)));
+  get = (s, p = []) => new Promise((ok, no) => db.get(s, p, (e, r) => e ? no(e) : ok(r)));
+  beginTx = async () => { await run('BEGIN'); return { run, commit: () => run('COMMIT'), rollback: () => run('ROLLBACK') }; };
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => '₹' + Number(n).toFixed(2);
 const PAY = ['Awaiting Payment', 'Payment Under Review', 'Payment Confirmed', 'Payment Rejected', 'Refunded'];
@@ -31,12 +43,15 @@ async function init() {
     `CREATE TABLE IF NOT EXISTS coupons(code TEXT PRIMARY KEY,pct REAL NOT NULL CHECK(pct>0 AND pct<=100),active INTEGER DEFAULT 1)`,
     `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)`,
     `CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,admin TEXT,action TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS sessions(sid TEXT PRIMARY KEY,data TEXT,expires INTEGER)`,
     `CREATE INDEX IF NOT EXISTS ix_o_user ON orders(user_id)`, `CREATE INDEX IF NOT EXISTS ix_p_cat ON products(category_id)`];
   for (const t of T) await run(t);
   await run(`CREATE TABLE IF NOT EXISTS content(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,title TEXT,body TEXT,extra TEXT)`);
   await run(`CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY,number TEXT UNIQUE NOT NULL,user_id INTEGER NOT NULL REFERENCES users(id),amount REAL NOT NULL CHECK(amount>=0),description TEXT,status TEXT DEFAULT 'Unpaid',created TEXT DEFAULT CURRENT_TIMESTAMP)`);
   await run(`CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,type TEXT,name TEXT,email TEXT,body TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP)`);
   for (const c of ['products.price_usd REAL', 'products.processor TEXT', 'products.storage_type TEXT', 'products.bandwidth TEXT', 'products.ipv4 TEXT', 'products.ddos TEXT', 'products.backup TEXT', 'products.location TEXT', 'products.panel TEXT', 'products.badge TEXT', 'categories.icon TEXT', 'categories.banner TEXT', 'orders.expires TEXT', 'orders.panel_url TEXT', 'users.disabled INTEGER DEFAULT 0']) { const [t, d] = c.split('.'); try { await run(`ALTER TABLE ${t} ADD COLUMN ${d}`); } catch (e) { } }
+  if (VERCEL && !TURSO) console.warn('APEX: using temporary /tmp storage. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN for persistent data.');
+  await run('DELETE FROM sessions WHERE expires<?', [Date.now()]);
   const defs = { discord: 'https://discord.gg/r9tXGwDaNf', announcement: 'Welcome to APEX.', hero_title: 'Unmatched Performance. Unlimited Possibilities.', hero_text: 'Experience premium hosting engineered for speed, reliability, and exceptional performance. From gaming communities to enterprise infrastructure, APEX empowers your next big idea.', about: 'At APEX, we believe premium hosting should be powerful, accessible, and dependable. Our mission is to deliver infrastructure that empowers gamers, developers, creators, and businesses to achieve more without compromise.', disc_quarterly: '0', disc_annual: '0', terms: 'DRAFT — pending owner approval.', privacy: 'DRAFT — pending owner approval.', refund: 'DRAFT — pending owner approval.', aup: 'DRAFT — pending owner approval.' };
   for (const [k, v] of Object.entries(defs)) await run('INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)', [k, v]);
   const cats = ['Minecraft Hosting', 'Game Server Hosting', 'VPS Hosting', 'VDS Hosting', 'RDP Hosting', 'Discord Bot Hosting', 'Website Hosting', 'Dedicated Servers', 'Custom Hosting Solutions'];
@@ -78,12 +93,23 @@ const form = (req, action, inner, extra = '') => `<form method="post" action="${
 const plan = (req, p) => { const eff = p.price_inr * (1 - p.discount_pct / 100); return `<div class="card"><h3>${esc(p.name)}</h3><div class="price">${money(eff)}<span class="m" style="font-size:.9rem">/mo</span></div>${p.discount_pct > 0 ? `<s class="m">${money(p.price_inr)}</s> ` : ''}${p.featured ? '<b style="color:var(--g2)">★ Popular</b>' : ''}<p class="m">${p.price_usd ? `<div class="m">≈ $${p.price_usd}/mo</div>` : ''}${p.badge ? `<b style="color:var(--g2)">${esc(p.badge)}</b><br>` : ''}${[p.processor && 'Processor: ' + p.processor, p.cpu && 'CPU: ' + p.cpu, p.ram && 'RAM: ' + p.ram, p.storage && 'Storage: ' + p.storage + (p.storage_type ? ' ' + p.storage_type : ''), p.network && 'Network: ' + p.network, p.bandwidth && 'Bandwidth: ' + p.bandwidth, p.ipv4 && 'IPv4: ' + p.ipv4, p.ddos && 'DDoS: ' + p.ddos, p.backup && 'Backups: ' + p.backup, p.location && 'Location: ' + p.location, p.panel && 'Panel: ' + p.panel, p.setup_fee > 0 && 'Setup fee: ' + money(p.setup_fee)].filter(Boolean).map(esc).join('<br>')}</p>${p.stock > 0 ? form(req, '/cart/add', `<input type="hidden" name="pid" value="${p.id}"><button>Add to cart</button>`) : '<b class="err">Out of stock</b>'}</div>`; };
 
 const app = express();
-if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
+if (process.env.TRUST_PROXY || VERCEL) app.set('trust proxy', 1);
+let ready = Promise.resolve();
+app.use((q, r, n) => ready.then(() => n(), n));
 app.disable('x-powered-by');
 app.use((q, r, n) => { r.locals.nonce = crypto.randomBytes(16).toString('base64'); n(); });
 app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'", (q, r) => `'nonce-${r.locals.nonce}'`], styleSrc: ["'self'", (q, r) => `'nonce-${r.locals.nonce}'`], imgSrc: ["'self'", 'data:'], formAction: ["'self'"], objectSrc: ["'none'"] } } }));
 app.use(express.urlencoded({ extended: false, limit: '50kb' }));
-app.use(session({ store: new SQLiteStore({ db: 'sessions.db', dir: '.' }), secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, name: 'apex.sid', cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' && !!process.env.TRUST_PROXY, maxAge: 7 * 864e5 } }));
+function makeStore() {
+  if (!VERCEL && !TURSO) return new (require('connect-sqlite3')(session))({ db: 'sessions.db', dir: '.' });
+  class DBStore extends session.Store {
+    get(sid, cb) { get('SELECT data,expires FROM sessions WHERE sid=?', [sid]).then(r => cb(null, r && r.expires > Date.now() ? JSON.parse(r.data) : null), cb); }
+    set(sid, sess, cb) { run('INSERT OR REPLACE INTO sessions(sid,data,expires) VALUES(?,?,?)', [sid, JSON.stringify(sess), Date.now() + 7 * 864e5]).then(() => cb(null), cb); }
+    destroy(sid, cb) { run('DELETE FROM sessions WHERE sid=?', [sid]).then(() => cb(null), cb); }
+  }
+  return new DBStore();
+}
+app.use(session({ store: makeStore(), secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, name: 'apex.sid', cookie: { httpOnly: true, sameSite: 'lax', secure: (process.env.NODE_ENV === 'production' || VERCEL) && !!(process.env.TRUST_PROXY || VERCEL), maxAge: 7 * 864e5 } }));
 app.use((q, r, n) => { q.session.csrf ||= crypto.randomBytes(16).toString('hex'); if (q.method === 'POST' && q.body._csrf !== q.session.csrf) return r.status(403).send('Invalid CSRF token'); n(); });
 const H = f => (q, r, n) => f(q, r, n).catch(n);
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
@@ -160,12 +186,12 @@ app.post('/checkout', needUser, H(async (q, r) => {
     }
     total = Math.round(total * (1 - pct / 100) * 100) / 100;
     const id = 'APX-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-    await run('BEGIN');
+    const tx = await beginTx();
     try {
-      const o = await run('INSERT INTO orders(order_id,user_id,name,email,discord,cycle,coupon,total) VALUES(?,?,?,?,?,?,?,?)', [id, q.session.uid, name.trim().slice(0, 80), email.trim().slice(0, 120), discord.trim().slice(0, 64), cycle, cc && cc.code, total]);
-      for (const [p, price] of lines) { await run('INSERT INTO order_items(order_id,product_id,name,price,setup_fee,qty) VALUES(?,?,?,?,?,1)', [o.lastID, p.id, p.name, price, p.setup_fee]); await run('UPDATE products SET stock=stock-1 WHERE id=? AND stock>0', [p.id]); }
-      await run('COMMIT');
-    } catch (e) { await run('ROLLBACK'); throw e; }
+      const o = await tx.run('INSERT INTO orders(order_id,user_id,name,email,discord,cycle,coupon,total) VALUES(?,?,?,?,?,?,?,?)', [id, q.session.uid, name.trim().slice(0, 80), email.trim().slice(0, 120), discord.trim().slice(0, 64), cycle, cc && cc.code, total]);
+      for (const [p, price] of lines) { await tx.run('INSERT INTO order_items(order_id,product_id,name,price,setup_fee,qty) VALUES(?,?,?,?,?,1)', [o.lastID, p.id, p.name, price, p.setup_fee]); await tx.run('UPDATE products SET stock=stock-1 WHERE id=? AND stock>0', [p.id]); }
+      await tx.commit();
+    } catch (e) { await tx.rollback(); throw e; }
     return { id };
   });
   if (oid.err) return page(q, r, 'Checkout', `<p class="err">${oid.err}</p><a href="/cart">Back</a>`);
@@ -210,7 +236,7 @@ app.get(A, H(async (q, r) => {
   const os = await all('SELECT * FROM orders WHERE (?1 IS NULL OR order_id LIKE ?1 OR email LIKE ?1) ORDER BY id DESC LIMIT 100', [q.query.q ? '%' + q.query.q + '%' : null]);
   const sel = (n, L, v) => `<select name="${n}">${L.map(x => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
   const cats = await all('SELECT * FROM categories'), ps = await all('SELECT p.*,c.name cn FROM products p JOIN categories c ON c.id=p.category_id ORDER BY p.id DESC'), s = await S(), lg = await all('SELECT * FROM audit ORDER BY id DESC LIMIT 20');
-  await page(q, r, 'Admin', `<h1>Admin</h1>${q.query.msg ? `<p class="card"><b>${esc(String(q.query.msg).slice(0, 200))}</b></p>` : ''}<div class="grid">${st.map(([k, v]) => `<div class="card"><span class="m">${k}</span><div class="price">${v}</div></div>`).join('')}</div>
+  await page(q, r, 'Admin', `<h1>Admin</h1>${VERCEL && !TURSO ? '<p class="card err">Temporary storage: data resets on cold start. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.</p>' : ''}${q.query.msg ? `<p class="card"><b>${esc(String(q.query.msg).slice(0, 200))}</b></p>` : ''}<div class="grid">${st.map(([k, v]) => `<div class="card"><span class="m">${k}</span><div class="price">${v}</div></div>`).join('')}</div>
 <h2>Orders</h2><form method="get"><input name="q" placeholder="Search order ID or email" value="${esc(q.query.q || '')}"></form><table>${os.map(o => `<tr><td>${esc(o.order_id)}<br><span class="m">${esc(o.email)} · ${esc(o.discord)}</span></td><td>${money(o.total)}</td><td colspan="2">${form(q, '/admin/order', `<input type="hidden" name="id" value="${o.id}">${sel('payment_status', PAY, o.payment_status)}${sel('status', ORD, o.status)}<input type="date" name="expires" value="${esc(o.expires || '')}"><input name="panel_url" placeholder="Panel URL" value="${esc(o.panel_url || '')}"><button>Update</button>`, 'data-confirm="Update this order?"')}</td></tr>`).join('')}</table>
 <h2>Categories</h2>${form(q, '/admin/category', '<input name="name" placeholder="Name" required><input name="description" placeholder="Description"><button>Add category</button>')}<table>${cats.map(c => `<tr><td><details><summary>${esc(c.name)}</summary>${form(q, '/admin/category/edit', `<input type="hidden" name="id" value="${c.id}"><input name="name" value="${esc(c.name)}"><input name="description" value="${esc(c.description)}"><input name="icon" placeholder="icon (emoji)" value="${esc(c.icon || '')}"><input name="banner" placeholder="banner text" value="${esc(c.banner || '')}"><button>Save</button>`)}</details></td><td>${form(q, '/admin/category/delete', `<input type="hidden" name="id" value="${c.id}"><button class="btn o">Delete</button>`, 'data-confirm="Delete category and its plans?"')}</td></tr>`).join('')}</table>
 <h2>Plans</h2>${form(q, '/admin/product', pf(q, cats) + '<button>Add plan</button>')}<table>${ps.map(p => `<tr><td colspan="4"><details><summary>${esc(p.name)} <span class="m">(${esc(p.cn)}) ${money(p.price_inr)} · stock ${p.stock}</span></summary>${form(q, '/admin/product/edit', `<input type="hidden" name="id" value="${p.id}">` + pf(q, cats, p) + `<label><input type="checkbox" name="active" value="1" style="width:auto"${p.active ? ' checked' : ''}> Active</label><button>Save</button>`)}${form(q, '/admin/product/delete', `<input type="hidden" name="id" value="${p.id}"><button class="btn o">Delete</button>`, 'data-confirm="Delete plan?"')}</details></td></tr>`).join('')}</table>
@@ -251,4 +277,7 @@ post('/message/delete', async q => { await run('DELETE FROM messages WHERE id=?'
 app.use((q, r) => { r.status(404); return page(q, r, '404', '<section class="hero"><h1>404</h1><p class="m">Page not found.</p><a class="btn" href="/">Home</a></section>').then(() => {}).catch(() => r.send('Not found')); });
 app.use((e, q, r, n) => { console.error(e); if (r.headersSent) return n(e); r.status(500).send('<h1>500</h1><p>Something went wrong.</p>'); });
 
-init().then(() => app.listen(PORT, '0.0.0.0', () => console.log('APEX on ' + PORT))).catch(e => { console.error(e); process.exit(1); });
+ready = init();
+ready.catch(e => { console.error(e); if (!VERCEL) process.exit(1); });
+if (!VERCEL && require.main === module) ready.then(() => app.listen(PORT, '0.0.0.0', () => console.log('APEX on ' + PORT)));
+module.exports = app; // Vercel uses this export
