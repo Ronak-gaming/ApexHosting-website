@@ -124,7 +124,7 @@ export default function TeamPage() {
                       <h3 className="text-lg font-bold text-white">Not_ArnavYT</h3>
                       <CheckCircle2 className="h-4 w-4 text-cyan-400" />
                     </div>
-                    <p className="font-mono text-xs text-cyan-300">Co-Founder &amp; Leadership</p>
+                    <p className="font-mono text-xs text-cyan-300">Advisor</p>
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
@@ -133,18 +133,18 @@ export default function TeamPage() {
                 </span>
               </div>
               <p className="mt-4 text-sm leading-relaxed text-slate-300">
-                Co-Founder focused on community growth, server optimization, and ensuring every Apex Host player gets ultra-low ping and reliable 24/7 support.
+                Strategic Advisor focused on community growth, server optimization, and ensuring every Apex Host player gets ultra-low ping and reliable 24/7 support.
               </p>
             </article>
           </div>
         </section>
 
-        {/* Administrator Section (1) */}
+        {/* Discord Administrator Section (1) */}
         <section className="mt-12">
           <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-3">
             <div className="flex items-center gap-2">
               <Shield className="h-5 w-5 text-cyan-400" />
-              <h2 className="text-lg font-bold text-white">Administrator</h2>
+              <h2 className="text-lg font-bold text-white">Discord Administrator</h2>
             </div>
             <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-cyan-300">
               1
@@ -173,7 +173,7 @@ export default function TeamPage() {
                       <h3 className="text-lg font-bold text-white">Ansh</h3>
                       <CheckCircle2 className="h-4 w-4 text-blue-400" />
                     </div>
-                    <p className="font-mono text-xs text-blue-300">Administrator</p>
+                    <p className="font-mono text-xs text-blue-300">Discord Administrator</p>
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
@@ -182,7 +182,7 @@ export default function TeamPage() {
                 </span>
               </div>
               <p className="mt-4 text-sm leading-relaxed text-slate-300">
-                Server Administrator managing Discord ticket support, plugin &amp; GeyserMC setups, and day-to-day community operations.
+                Discord Administrator managing Discord ticket support, plugin &amp; GeyserMC setups, and day-to-day community operations.
               </p>
             </article>
           </div>
