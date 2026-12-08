@@ -46,6 +46,9 @@ export function Navbar() {
           <a href="#faq" className="transition-colors hover:text-emerald-400">
             FAQ
           </a>
+          <a href="/team" className="transition-colors hover:text-emerald-400">
+            Team
+          </a>
         </div>
 
         {/* Right: Client Panel + Order on Discord */}
@@ -99,6 +102,9 @@ export function Navbar() {
             </a>
             <a href="#faq" onClick={() => setMobileOpen(false)} className="py-1 hover:text-emerald-400">
               FAQ
+            </a>
+            <a href="/team" onClick={() => setMobileOpen(false)} className="py-1 hover:text-emerald-400">
+              Team
             </a>
             <div className="mt-2 flex flex-col gap-2 border-t border-white/10 pt-3">
               <a
