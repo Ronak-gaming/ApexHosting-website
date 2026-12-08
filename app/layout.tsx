@@ -24,8 +24,12 @@ export const metadata: Metadata = {
     'Apex Host (apexhost.co.in) offers ultra-low ping Minecraft server hosting in India & Asia powered by Intel Core i7 processors, NVMe SSDs, DDoS protection, and instant UPI/INR billing starting at ₹199/mo.',
   keywords: [
     'Apex Host',
+    'Apex Host India',
+    'Apex Host Best India',
     'ApexHost',
     'apexhost.co.in',
+    'High Performance Host India',
+    'Best Minecraft Hosting India',
     'Minecraft Hosting India',
     'Cheap Minecraft Server Hosting INR',
     'Low Ping Minecraft Hosting',
