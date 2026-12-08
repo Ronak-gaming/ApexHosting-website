@@ -6,9 +6,12 @@ const express = require('express'), session = require('express-session'), helmet
 let bcrypt; try { bcrypt = require('bcrypt'); } catch (e) { bcrypt = require('bcryptjs'); }
 const TURSO = process.env.TURSO_DATABASE_URL, VERCEL = !!process.env.VERCEL;
 
-if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16) { console.error('Set SESSION_SECRET (16+ chars)'); process.exit(1); }
+let CONFIG_ERR = '';
+if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16) { CONFIG_ERR = 'Set the SESSION_SECRET environment variable (16+ characters).'; if (!VERCEL) { console.error(CONFIG_ERR); process.exit(1); } }
 const PORT = process.env.PORT || 3000, DBF = process.env.DB_FILE || (VERCEL ? '/tmp/apex.db' : './apex.db'), SITE = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL : '');
 let run, all, get, beginTx;
+const deadDb = () => { run = all = get = beginTx = async () => { throw new Error(CONFIG_ERR); }; };
+try {
 if (TURSO) { // libSQL / Turso: persistent, works on Vercel
   const { createClient } = require('@libsql/client');
   const cl = createClient({ url: TURSO, authToken: process.env.TURSO_AUTH_TOKEN });
@@ -18,12 +21,14 @@ if (TURSO) { // libSQL / Turso: persistent, works on Vercel
   get = async (s, p = []) => (await all(s, p))[0];
   beginTx = async () => { const t = await cl.transaction('write'); return { run: async (s, p = []) => { const r = await t.execute({ sql: s, args: p }); return { lastID: Number(r.lastInsertRowid) }; }, commit: () => t.commit(), rollback: () => t.rollback() }; };
 } else {
-  const sqlite3 = require('sqlite3'), db = new sqlite3.Database(DBF);
+  let db; try { db = new (require('sqlite3').Database)(DBF); } catch (e) { CONFIG_ERR ||= 'SQLite is unavailable here. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN (' + e.message + ')'; }
+  if (!db) throw new Error(CONFIG_ERR);
   run = (s, p = []) => new Promise((ok, no) => db.run(s, p, function (e) { e ? no(e) : ok(this); }));
   all = (s, p = []) => new Promise((ok, no) => db.all(s, p, (e, r) => e ? no(e) : ok(r)));
   get = (s, p = []) => new Promise((ok, no) => db.get(s, p, (e, r) => e ? no(e) : ok(r)));
   beginTx = async () => { await run('BEGIN'); return { run, commit: () => run('COMMIT'), rollback: () => run('ROLLBACK') }; };
 }
+} catch (e) { CONFIG_ERR ||= 'Database setup failed: ' + e.message; console.error(CONFIG_ERR); deadDb(); }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => '₹' + Number(n).toFixed(2);
 const PAY = ['Awaiting Payment', 'Payment Under Review', 'Payment Confirmed', 'Payment Rejected', 'Refunded'];
@@ -94,6 +99,7 @@ const plan = (req, p) => { const eff = p.price_inr * (1 - p.discount_pct / 100);
 
 const app = express();
 if (process.env.TRUST_PROXY || VERCEL) app.set('trust proxy', 1);
+app.use((q, r, n) => CONFIG_ERR ? r.status(503).type('html').send('<h1>APEX setup required</h1><p>' + esc(CONFIG_ERR) + '</p>') : n());
 let ready = Promise.resolve();
 app.use((q, r, n) => ready.then(() => n(), n));
 app.disable('x-powered-by');
@@ -109,7 +115,7 @@ function makeStore() {
   }
   return new DBStore();
 }
-app.use(session({ store: makeStore(), secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, name: 'apex.sid', cookie: { httpOnly: true, sameSite: 'lax', secure: (process.env.NODE_ENV === 'production' || VERCEL) && !!(process.env.TRUST_PROXY || VERCEL), maxAge: 7 * 864e5 } }));
+app.use(session({ store: makeStore(), secret: process.env.SESSION_SECRET || crypto.randomBytes(16).toString('hex'), resave: false, saveUninitialized: false, name: 'apex.sid', cookie: { httpOnly: true, sameSite: 'lax', secure: (process.env.NODE_ENV === 'production' || VERCEL) && !!(process.env.TRUST_PROXY || VERCEL), maxAge: 7 * 864e5 } }));
 app.use((q, r, n) => { q.session.csrf ||= crypto.randomBytes(16).toString('hex'); if (q.method === 'POST' && q.body._csrf !== q.session.csrf) return r.status(403).send('Invalid CSRF token'); n(); });
 const H = f => (q, r, n) => f(q, r, n).catch(n);
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
