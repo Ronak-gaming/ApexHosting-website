@@ -71,8 +71,14 @@ export default function TeamPage() {
             <article className="glass-card glass-card-hover rounded-2xl border border-emerald-500/30 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="relative flex h-14 w-14 items-center justify-center rounded-full border-2 border-emerald-400/70 bg-slate-900 font-mono text-lg font-bold text-emerald-300">
-                    R
+                  <div className="relative h-14 w-14 shrink-0">
+                    <img
+                      src="/team/ronak.png"
+                      alt="Ronak"
+                      width={56}
+                      height={56}
+                      className="h-14 w-14 rounded-full border-2 border-emerald-400/70 object-cover"
+                    />
                     <span
                       title="Online"
                       className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-[#06080D] bg-emerald-400"
@@ -100,8 +106,14 @@ export default function TeamPage() {
             <article className="glass-card glass-card-hover rounded-2xl border border-cyan-500/30 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="relative flex h-14 w-14 items-center justify-center rounded-full border-2 border-cyan-400/70 bg-slate-900 font-mono text-lg font-bold text-cyan-300">
-                    A
+                  <div className="relative h-14 w-14 shrink-0">
+                    <img
+                      src="/team/arnav.png"
+                      alt="Not_ArnavYT"
+                      width={56}
+                      height={56}
+                      className="h-14 w-14 rounded-full border-2 border-cyan-400/70 object-cover"
+                    />
                     <span
                       title="Online"
                       className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-[#06080D] bg-emerald-400"
@@ -143,8 +155,14 @@ export default function TeamPage() {
             <article className="glass-card glass-card-hover rounded-2xl border border-white/15 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="relative flex h-14 w-14 items-center justify-center rounded-full border-2 border-blue-400/70 bg-slate-900 font-mono text-lg font-bold text-blue-300">
-                    AX
+                  <div className="relative h-14 w-14 shrink-0">
+                    <img
+                      src="/team/ansh.png"
+                      alt="Ansh"
+                      width={56}
+                      height={56}
+                      className="h-14 w-14 rounded-full border-2 border-blue-400/70 object-cover"
+                    />
                     <span
                       title="Online"
                       className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-[#06080D] bg-emerald-400"
