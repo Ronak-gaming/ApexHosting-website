@@ -15,8 +15,8 @@ export interface MinecraftPlan {
 
 export const MINECRAFT_PLANS: MinecraftPlan[] = [
   {
-    id: 'iron',
-    name: 'Iron Plan',
+    id: 'silver',
+    name: 'Silver Plan',
     priceInr: 199,
     priceLabel: '₹199/mo',
     ram: '4 GB RAM',
@@ -60,8 +60,6 @@ export const MINECRAFT_PLANS: MinecraftPlan[] = [
     cpu: 'Intel® Core™ i7 Priority',
     storage: 'NVMe SSD',
     ddos: 'Advanced DDoS Shield',
-    badge: 'Most Popular',
-    highlighted: true,
     features: [
       '8 GB RAM',
       'Intel® Core™ i7 Priority',
@@ -80,6 +78,8 @@ export const MINECRAFT_PLANS: MinecraftPlan[] = [
     cpu: 'Intel® Core™ i7 High-Clock',
     storage: 'NVMe SSD',
     ddos: 'Advanced DDoS Shield',
+    badge: 'Most Popular',
+    highlighted: true,
     features: [
       '12 GB RAM',
       'Intel® Core™ i7 High-Clock',
