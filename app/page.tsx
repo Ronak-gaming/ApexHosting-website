@@ -428,10 +428,15 @@ export default function HomePage() {
               <p className="mt-2 text-xs leading-relaxed text-slate-400">
                 High-performance Minecraft server hosting in India &amp; Asia with instant INR/UPI billing.
               </p>
-              <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+              <a
+                href="https://status.apexhost.co.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/20"
+              >
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
                 Minecraft Nodes Operational
-              </div>
+              </a>
             </div>
 
             {/* Col 2: Services */}
