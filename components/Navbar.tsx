@@ -49,6 +49,14 @@ export function Navbar() {
           <a href="/team" className="transition-colors hover:text-emerald-400">
             Team
           </a>
+          <a
+            href="https://status.apexhost.co.in"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-emerald-400"
+          >
+            Status
+          </a>
         </div>
 
         {/* Right: Client Panel + Order on Discord */}
@@ -107,6 +115,15 @@ export function Navbar() {
             </a>
             <a href="/team" onClick={() => setMobileOpen(false)} className="py-1 hover:text-emerald-400">
               Team
+            </a>
+            <a
+              href="https://status.apexhost.co.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMobileOpen(false)}
+              className="py-1 hover:text-emerald-400"
+            >
+              Status
             </a>
             <div className="mt-2 flex flex-col gap-2 border-t border-white/10 pt-3">
               <a
